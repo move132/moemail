@@ -1,7 +1,7 @@
 import { createDb } from "@/lib/db"
-import { and, eq, gt, lt, or, sql } from "drizzle-orm"
+import { and, count, countDistinct, desc, eq, getTableColumns, gt, lt, or, sql, type SQLWrapper } from "drizzle-orm"
 import { NextResponse } from "next/server"
-import { emails } from "@/lib/schema"
+import { emails, messages } from "@/lib/schema"
 import { encodeCursor, decodeCursor } from "@/lib/cursor"
 import { getUserId } from "@/lib/apiKey"
 
@@ -14,19 +14,28 @@ export async function GET(request: Request) {
 
   const { searchParams } = new URL(request.url)
   const cursor = searchParams.get('cursor')
-  
+  const search = searchParams.get('search')?.trim() || ''
+
   const db = createDb()
 
   try {
+    const matchesSearch = (column: SQLWrapper) => sql`instr(lower(${column}), lower(${search})) > 0`
     const baseConditions = and(
       eq(emails.userId, userId!),
-      gt(emails.expiresAt, new Date())
+      gt(emails.expiresAt, new Date()),
+      search ? or(
+        matchesSearch(emails.address),
+        matchesSearch(messages.subject),
+        matchesSearch(messages.fromAddress),
+        matchesSearch(messages.toAddress)
+      ) : undefined
     )
 
-    const totalResult = await db.select({ count: sql<number>`count(*)` })
-      .from(emails)
-      .where(baseConditions)
-    const totalCount = Number(totalResult[0].count)
+    const messageJoin = eq(messages.emailId, emails.id)
+    const countQuery = search
+      ? db.select({ count: countDistinct(emails.id) }).from(emails).leftJoin(messages, messageJoin)
+      : db.select({ count: count() }).from(emails)
+    const [{ count: totalCount }] = await countQuery.where(baseConditions)
 
     const conditions = [baseConditions]
 
@@ -43,17 +52,15 @@ export async function GET(request: Request) {
       )
     }
 
-    const results = await db.query.emails.findMany({
-      where: and(...conditions),
-      orderBy: (emails, { desc }) => [
-        desc(emails.createdAt),
-        desc(emails.id)
-      ],
-      limit: PAGE_SIZE + 1
-    })
-    
+    const emailQuery = search
+      ? db.selectDistinct(getTableColumns(emails)).from(emails).leftJoin(messages, messageJoin)
+      : db.select().from(emails)
+    const results = await emailQuery.where(and(...conditions))
+      .orderBy(desc(emails.createdAt), desc(emails.id))
+      .limit(PAGE_SIZE + 1)
+
     const hasMore = results.length > PAGE_SIZE
-    const nextCursor = hasMore 
+    const nextCursor = hasMore
       ? encodeCursor(
           results[PAGE_SIZE - 1].createdAt.getTime(),
           results[PAGE_SIZE - 1].id
@@ -61,7 +68,7 @@ export async function GET(request: Request) {
       : null
     const emailList = hasMore ? results.slice(0, PAGE_SIZE) : results
 
-    return NextResponse.json({ 
+    return NextResponse.json({
       emails: emailList,
       nextCursor,
       total: totalCount
@@ -73,4 +80,4 @@ export async function GET(request: Request) {
       { status: 500 }
     )
   }
-} 
+}

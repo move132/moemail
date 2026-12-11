@@ -28,7 +28,11 @@
     "deleteSuccess": "郵箱已刪除",
     "deleteFailed": "刪除郵箱失敗",
     "error": "錯誤",
-    "success": "成功"
+    "success": "成功",
+    "searchPlaceholder": "搜尋地址、主題、寄件人...",
+    "clearSearch": "清除搜尋",
+    "searchCount": "找到 {count} 個相符的郵箱",
+    "noSearchResults": "找不到相符的郵箱"
   },
   "create": {
     "title": "建立郵箱",
