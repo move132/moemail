@@ -1,9 +1,7 @@
+import 'dotenv/config'
 import { readFileSync } from 'fs'
-import { exec } from 'child_process'
-import { promisify } from 'util'
+import { execSync } from 'child_process'
 import { join } from 'path'
-
-const execAsync = promisify(exec)
 
 interface D1Database {
   binding: string
@@ -50,11 +48,11 @@ async function migrate() {
 
     // Generate migrations
     console.log('Generating migrations...')
-    await execAsync('drizzle-kit generate')
+    execSync('drizzle-kit generate', { stdio: 'inherit' })
     
     // Applying migrations
     console.log(`Applying migrations to ${mode} database: ${dbName}`)
-    await execAsync(`wrangler d1 migrations apply ${dbName} --${mode}`)
+    execSync(`wrangler d1 migrations apply ${dbName} --${mode}`, { stdio: 'inherit' })
 
     console.log('Migration completed successfully!')
   } catch (error) {
